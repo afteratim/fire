@@ -72,29 +72,18 @@ def prepare_session_environment(directory):
         path.mkdir(mode=0o700)
         os.chown(path, UID, GID)
 
-    # Firefox reads user.js from the explicit profile at every startup.
-    # Keep security defaults and site isolation; limit optional preloading
-    # and the pool of content processes instead of disabling multiprocess.
+    # Use Firefox's default runtime and performance settings. Keep only
+    # clean-start UI preferences and the current session's download path.
     prefs = {
         "browser.shell.checkDefaultBrowser": False,
         "browser.startup.homepage": "about:blank",
         "browser.startup.page": 0,
         "browser.aboutwelcome.enabled": False,
         "browser.startup.homepage_override.mstone": "ignore",
-        "browser.newtabpage.enabled": False,
-        "browser.newtab.preload": False,
         "browser.download.folderList": 2,
         "browser.download.dir": str(directory / "downloads"),
         "browser.download.lastDir": str(directory / "downloads"),
         "browser.download.useDownloadDir": True,
-        "browser.download.alwaysOpenPanel": False,
-        "network.prefetch-next": False,
-        "network.predictor.enabled": False,
-        "dom.ipc.processCount": 2,
-        "dom.ipc.processCount.webIsolated": 1,
-        "dom.ipc.processPrelaunch.enabled": False,
-        "datareporting.healthreport.uploadEnabled": False,
-        "app.shield.optoutstudies.enabled": False,
     }
     pref_file = directory / "profile/user.js"
     pref_file.write_text("".join(
@@ -984,6 +973,11 @@ async def session_watch():
                 await B._stop_locked("Login expired. Session files deleted.")
                 B.session = None
             elif B.state == "running" and any(proc.poll() is not None for proc in B.processes):
+                # Report the component and exit code, never browsing data.
+                for proc in B.processes:
+                    if proc.poll() is not None:
+                        LOG.warning("Browser component exited: %s (exit code %s)",
+                                    proc.args[0], proc.returncode)
                 await B._stop_locked("A browser component stopped. Start a new session.")
 
 
